@@ -1,0 +1,86 @@
+# The app under test. It calls its backend as "ledger" and expects the cluster
+# to turn that name into the right address.
+# Its source is a ConfigMap built from app/server.py, which `make up` creates
+# before it applies this file.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments-api
+  namespace: lab-payments
+  labels:
+    app: payments-api
+    lab: dns-01
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: payments-api
+  template:
+    metadata:
+      labels:
+        app: payments-api
+        lab: dns-01
+    spec:
+      dnsPolicy: ClusterFirst
+      dnsConfig:
+        searches:
+          - lab-legacy.svc.cluster.local
+      containers:
+        - name: api
+          image: python:3.12-slim
+          command:
+            - python3
+            - /app/server.py
+          env:
+            - name: UPSTREAM_HOST
+              value: ledger
+            - name: UPSTREAM_PORT
+              value: "8080"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+          volumeMounts:
+            - name: src
+              mountPath: /app
+              readOnly: true
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      volumes:
+        - name: src
+          configMap:
+            name: payments-api-src
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments-api
+  namespace: lab-payments
+  labels:
+    app: payments-api
+    lab: dns-01
+spec:
+  selector:
+    app: payments-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

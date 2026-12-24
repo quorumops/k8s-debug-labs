@@ -1,0 +1,58 @@
+# The backend. Healthy, single replica, answers on / and /healthz.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ledger-api
+  namespace: lab-payments
+  labels:
+    app: ledger-api
+    lab: dns-01
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ledger-api
+  template:
+    metadata:
+      labels:
+        app: ledger-api
+        lab: dns-01
+    spec:
+      containers:
+        - name: web
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - mkdir -p /www && printf 'ledger-api-ok\n' > /www/index.html && cp /www/index.html /www/healthz && exec httpd -f -p 8080 -h /www
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ledger-api
+  namespace: lab-payments
+  labels:
+    app: ledger-api
+    lab: dns-01
+spec:
+  selector:
+    app: ledger-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

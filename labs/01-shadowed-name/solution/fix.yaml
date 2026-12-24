@@ -1,0 +1,68 @@
+# One working fix, as a patch you can apply:
+#   kubectl --context kind-dns-lab apply -f labs/01-shadowed-name/solution/fix.yaml
+#
+# Two changes to the app Deployment:
+#   1. the backend is named in full, so no search domain can redirect it;
+#   2. the leftover search bridge to lab-legacy is gone.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments-api
+  namespace: lab-payments
+  labels:
+    app: payments-api
+    lab: dns-01
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: payments-api
+  template:
+    metadata:
+      labels:
+        app: payments-api
+        lab: dns-01
+    spec:
+      containers:
+        - name: api
+          image: python:3.12-slim
+          command:
+            - python3
+            - /app/server.py
+          env:
+            - name: UPSTREAM_HOST
+              value: ledger-api.lab-payments.svc.cluster.local
+            - name: UPSTREAM_PORT
+              value: "8080"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+          volumeMounts:
+            - name: src
+              mountPath: /app
+              readOnly: true
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      volumes:
+        - name: src
+          configMap:
+            name: payments-api-src

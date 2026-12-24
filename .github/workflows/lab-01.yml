@@ -1,0 +1,44 @@
+name: lab-01
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: dns-lab
+
+      - name: Deploy the lab
+        run: make deploy
+
+      - name: The lab must come up broken
+        run: make premise
+
+      - name: The check must fail before the fix
+        run: |
+          if make check; then
+            echo "::error::the check passed on the broken lab, so it does not test anything"
+            exit 1
+          fi
+
+      - name: Apply the documented fix
+        run: kubectl --context kind-dns-lab apply -f labs/01-shadowed-name/solution/fix.yaml
+
+      - name: The check must pass after the fix
+        run: |
+          for i in $(seq 1 30); do
+            if make check; then exit 0; fi
+            sleep 4
+          done
+          make check
+          exit 1
+
+      - name: Tests that need no cluster
+        run: make test
