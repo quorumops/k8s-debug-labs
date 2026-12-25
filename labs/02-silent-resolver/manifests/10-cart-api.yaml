@@ -1,0 +1,58 @@
+# The backend. Healthy, single replica, answers on / and /healthz.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cart-api
+  namespace: lab-checkout
+  labels:
+    app: cart-api
+    lab: dns-02
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cart-api
+  template:
+    metadata:
+      labels:
+        app: cart-api
+        lab: dns-02
+    spec:
+      containers:
+        - name: web
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - mkdir -p /www && printf 'cart-api-ok\n' > /www/index.html && cp /www/index.html /www/healthz && exec httpd -f -p 8080 -h /www
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cart-api
+  namespace: lab-checkout
+  labels:
+    app: cart-api
+    lab: dns-02
+spec:
+  selector:
+    app: cart-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

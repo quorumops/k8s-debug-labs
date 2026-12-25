@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # hints.sh [1-4]: one hint at a time. No hint names the fix.
 set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$HERE/lib.sh"
+
 LEVEL="${1:-1}"
-case "$LEVEL" in
-  1) cat <<'H'
+
+case "$LAB" in
+  01)
+    case "$LEVEL" in
+      1) cat <<'H'
 
 Hint 1 of 4: which layer.
 
@@ -13,8 +19,8 @@ app uses and the address it connects to.
 
 Start inside the app pod, not in the app code.
 H
-     ;;
-  2) cat <<'H'
+         ;;
+      2) cat <<'H'
 
 Hint 2 of 4: the three commands.
 
@@ -30,8 +36,8 @@ that address with every Service in the cluster:
 
 Then ask why the name "ledger" produced that address and not another one.
 H
-     ;;
-  3) cat <<'H'
+         ;;
+      3) cat <<'H'
 
 Hint 3 of 4: the mechanism.
 
@@ -42,8 +48,8 @@ that list does not belong to the app's own namespace.
 There is more than one object called "ledger" in this cluster, and the app is
 reaching the one you are not looking at.
 H
-     ;;
-  4) cat <<'H'
+         ;;
+      4) cat <<'H'
 
 Hint 4 of 4: almost the answer.
 
@@ -54,6 +60,65 @@ scaled to zero, so the address it hands out has nothing behind it.
 Point the app at the real Service using its full name, and remove the leftover
 bridge from the Deployment. Then make the app pick up the change.
 H
-     ;;
-  *) printf 'usage: %s [1-4]\n' "$0"; exit 2 ;;
+         ;;
+      *) printf 'usage: %s [1-4]\n' "$0"; exit 2 ;;
+    esac
+    ;;
+  02)
+    case "$LEVEL" in
+      1) cat <<'H'
+
+Hint 1 of 4: which layer.
+
+The app cannot get an address for the backend, and it cannot get one for
+anything else either. That is a resolver problem inside this pod, not a network
+problem and not an app problem.
+
+Start inside the app pod, and compare it with a pod that works.
+H
+         ;;
+      2) cat <<'H'
+
+Hint 2 of 4: the commands.
+
+  kubectl -n lab-checkout logs deploy/checkout-api
+  kubectl -n lab-checkout exec deploy/checkout-api -- cat /etc/resolv.conf
+  kubectl -n lab-checkout exec deploy/cart-api -- cat /etc/resolv.conf
+
+The first line of the app's log tells you which stage failed. The two files
+below it are the resolver configuration of a pod that fails and a pod that
+works, in the same namespace. The difference between them is the bug.
+
+  kubectl -n kube-system get svc kube-dns
+H
+         ;;
+      3) cat <<'H'
+
+Hint 3 of 4: the mechanism.
+
+A pod does not have to use the cluster's resolver. It can be given its own
+nameserver list, and then every lookup in that pod goes to whatever addresses
+are on that list and nowhere else. If nothing answers there, every name fails,
+including names that have nothing to do with the backend.
+
+That is why "restart the cluster DNS" does nothing here. The pod never asks it.
+H
+         ;;
+      4) cat <<'H'
+
+Hint 4 of 4: almost the answer.
+
+The app Deployment sets dnsPolicy: None and brings its own dnsConfig, with one
+nameserver: 10.96.0.53. That is the DNS service address of the cluster this
+workload was moved from during the node upgrade, and nothing in this cluster
+answers it. The rest of the block is a correct copy of normal cluster settings,
+which is what makes it look fine.
+
+Remove the pin, or point it at this cluster's DNS service, then make the app
+pick up the change.
+H
+         ;;
+      *) printf 'usage: %s [1-4]\n' "$0"; exit 2 ;;
+    esac
+    ;;
 esac

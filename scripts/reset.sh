@@ -6,5 +6,6 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 need kubectl "https://kubernetes.io/docs/tasks/tools/"
 
 echo "Removing the lab namespaces in context $LAB_CONTEXT"
-k delete namespace "$NS" "$LEGACY_NS" --ignore-not-found --wait=true >/dev/null || die "namespace deletion failed"
+# shellcheck disable=SC2086 # ALL_NS is a list on purpose
+k delete namespace $ALL_NS --ignore-not-found --wait=true >/dev/null || die "namespace deletion failed"
 exec "$HERE/up.sh" --deploy-only

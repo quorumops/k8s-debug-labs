@@ -23,7 +23,7 @@ echo "Using context $LAB_CONTEXT"
 
 # Namespaces first, because the app source ConfigMap lives in one of them.
 k apply -f "$ROOT/$LAB_DIR/manifests/00-namespaces.yaml" >/dev/null || die "could not create namespaces"
-k -n "$NS" create configmap payments-api-src \
+k -n "$NS" create configmap "$APP-src" \
   --from-file=server.py="$ROOT/$LAB_DIR/app/server.py" \
   --dry-run=client -o yaml | k apply -f - >/dev/null || die "could not create the app source ConfigMap"
 k apply -f "$ROOT/$LAB_DIR/manifests/" >/dev/null || die "kubectl apply failed"
@@ -43,12 +43,14 @@ done
 echo
 "$HERE/check.sh" premise || die "the lab did not come up in its designed broken state"
 echo
-cat <<'MSG'
-Lab 01 is up, and broken on purpose.
+suffix=""
+[ "$LAB" = "01" ] || suffix=" LAB=$LAB"
+cat <<MSG
+Lab $LAB is up, and broken on purpose.
 
-  Task:  labs/01-shadowed-name/BRIEF.md
-  Check: make check
-  Hints: make hints          (then: make hints LEVEL=2, 3, 4)
-  Reset: make reset
-  Done:  make down
+  Task:  $LAB_DIR/BRIEF.md
+  Check: make check$suffix
+  Hints: make hints$suffix          (then: make hints$suffix LEVEL=2, 3, 4)
+  Reset: make reset$suffix
+  Done:  make down$suffix
 MSG

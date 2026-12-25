@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # check.sh [premise]
 #
-# No argument: has the lab been fixed? Three checks, all about the outcome, so
-# any fix that actually works passes, not only the one in solution/.
+# No argument: has the lab been fixed? The checks are about the outcome, so any
+# fix that actually works passes, not only the one in solution/.
 #
 # "premise": did the lab come up broken, the way it is designed to? Used by
 # make up to prove the environment is what the brief says it is.
@@ -31,6 +31,8 @@ upstream_pod_ip="$(k -n "$NS" get pod -l "app=$UPSTREAM" -o json 2>/dev/null | j
 in_pod() { k -n "$NS" exec "$pod" -- "$@" 2>/dev/null; }
 py() { local code="$1"; shift; in_pod python3 -c "$code" "$@"; }
 
+# A lookup inside the app pod. Slow on purpose: a pod pointed at a resolver
+# that never answers spends its whole retry budget before it gives up.
 resolve() {
   py 'import socket, sys
 try:
@@ -41,11 +43,21 @@ except OSError:
 status() {
   py 'import sys, urllib.error, urllib.request
 try:
-    print(urllib.request.urlopen("http://127.0.0.1:8080" + sys.argv[1], timeout=8).status)
+    print(urllib.request.urlopen("http://127.0.0.1:8080" + sys.argv[1], timeout=25).status)
 except urllib.error.HTTPError as exc:
     print(exc.code)
 except Exception:
     print("000")' "$1"
+}
+# The JSON the app reported, whether it answered 200 or 502.
+report() {
+  py 'import urllib.error, urllib.request
+try:
+    print(urllib.request.urlopen("http://127.0.0.1:8080/", timeout=25).read().decode().strip())
+except urllib.error.HTTPError as exc:
+    print(exc.read().decode().strip())
+except Exception:
+    print("")'
 }
 is_ip() { printf '%s' "$1" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; }
 svc_for_ip() {
@@ -66,11 +78,11 @@ service_backed() {  # service, pod ip -> is that pod behind that service?
 resolved="$(resolve "$host")"
 app_status="$(status /)"
 
-if [ "${1:-}" = "premise" ]; then
-  echo "Lab premise: the backend answers by address, and the app cannot reach it by name."
+premise_01() {
+  local by_ip
   by_ip="$(py 'import sys, urllib.request
 print(urllib.request.urlopen("http://%s:8080/healthz" % sys.argv[1], timeout=5).read().decode().strip())' "$upstream_ip")"
-  if [ "$by_ip" = "ledger-api-ok" ]; then
+  if [ "$by_ip" = "$UPSTREAM-ok" ]; then
     pass "the backend answers on its own address ($upstream_ip)"
   else
     flunk "the backend does not answer on $upstream_ip, so the lab is not deployed properly"
@@ -87,11 +99,53 @@ print(urllib.request.urlopen("http://%s:8080/healthz" % sys.argv[1], timeout=5).
   else
     flunk "GET / returned $app_status, expected 502"
   fi
+}
+
+premise_02() {
+  local by_ip stage other
+  by_ip="$(py 'import sys, urllib.request
+print(urllib.request.urlopen("http://%s:8080/healthz" % sys.argv[1], timeout=5).read().decode().strip())' "$upstream_ip")"
+  if [ "$by_ip" = "$UPSTREAM-ok" ]; then
+    pass "the backend answers on its own address ($upstream_ip)"
+  else
+    flunk "the backend does not answer on $upstream_ip, so the lab is not deployed properly"
+  fi
+  if [ -z "$resolved" ]; then
+    pass "the name \"$host\" does not resolve from the app pod"
+  else
+    flunk "the name \"$host\" resolves to $resolved, so the fault is not in place"
+  fi
+  other="$(resolve kubernetes.default.svc.cluster.local)"
+  if [ -z "$other" ]; then
+    pass "the pod resolves nothing at all, not even the cluster's own name (kubernetes.default)"
+  else
+    flunk "the pod still resolves kubernetes.default to $other, so it is not resolving nothing"
+  fi
+  if [ "$app_status" = "502" ]; then
+    pass "the app reports a failed call (GET / returns 502)"
+  else
+    flunk "GET / returned $app_status, expected 502"
+  fi
+  stage="$(report | jq -r '.stage // empty' 2>/dev/null)"
+  if [ "$stage" = "resolve" ]; then
+    pass "the app fails at the lookup, not at the connection (stage: resolve)"
+  else
+    flunk "the app reports stage \"${stage:-none}\", expected resolve"
+  fi
+}
+
+if [ "${1:-}" = "premise" ]; then
+  case "$LAB" in
+    01) echo "Lab premise: the backend answers by address, and the app cannot reach it by name."
+        premise_01 ;;
+    02) echo "Lab premise: the backend answers by address, and the app resolves nothing at all."
+        premise_02 ;;
+  esac
   [ "$fail" -eq 0 ] && echo "The lab is in its designed broken state." || echo "The lab is NOT in its designed broken state."
   exit "$fail"
 fi
 
-echo "Checking lab 01: can $APP reach its backend by name?"
+echo "Checking lab $LAB: can $APP reach its backend by name?"
 
 ready="$(k -n "$NS" get pod "$pod" -o json 2>/dev/null \
   | jq -r '[.status.conditions[]? | select(.type=="Ready") | .status] | first // "False"')"
@@ -110,8 +164,7 @@ else
   fi
 fi
 
-body="$(py 'import urllib.request
-print(urllib.request.urlopen("http://127.0.0.1:8080/", timeout=8).read().decode().strip())')"
+body="$(report)"
 if [ "$app_status" = "200" ] && printf '%s' "$body" | grep -q '"upstream":"ok"'; then
   pass "the app reaches the backend (GET / returns 200, upstream ok)"
 else
@@ -119,9 +172,11 @@ else
 fi
 
 echo
+suffix=""
+[ "$LAB" = "01" ] || suffix=" LAB=$LAB"
 if [ "$fail" -eq 0 ]; then
-  echo "Lab 01 solved. Compare with: make solution   Then: make reset to run it again."
+  echo "Lab $LAB solved. Compare with: make solution$suffix   Then: make reset$suffix to run it again."
 else
-  echo "Not solved yet. Try: make hints"
+  echo "Not solved yet. Try: make hints$suffix"
 fi
 exit "$fail"

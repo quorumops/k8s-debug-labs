@@ -9,5 +9,5 @@ if command -v kind >/dev/null 2>&1 && kind get clusters 2>/dev/null | grep -qx "
 else
   echo "No kind cluster named '$CLUSTER'."
   echo "If you deployed into another context, remove the lab namespaces yourself:"
-  echo "  kubectl --context $LAB_CONTEXT delete namespace $NS $LEGACY_NS"
+  echo "  kubectl --context $LAB_CONTEXT delete namespace $ALL_NS"
 fi
