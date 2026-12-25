@@ -1,0 +1,178 @@
+name: ci
+
+# One workflow for the repository: the shared gates from quorumops/.github,
+# shell lint, the tests that need no cluster, and the two lab cluster jobs.
+#
+# The weekly run is deliberate. kind and Kubernetes move under us, and a lab
+# that quietly stops being broken has to go red without anyone pushing. The
+# same run also re-checks that the check still fails on the broken lab, which
+# is the thing that makes a lab worth anything.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gates:
+    name: gates
+    uses: quorumops/.github/.github/workflows/gates.yml@main
+    with:
+      codeql-languages: actions
+
+  lint:
+    name: lint
+    uses: quorumops/.github/.github/workflows/shell-lint.yml@main
+
+  unit:
+    name: unit
+    uses: quorumops/.github/.github/workflows/unit-tests.yml@main
+    with:
+      command: make test
+
+  lab-01:
+    name: lab-01 (cluster)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - uses: helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc # v1
+        with:
+          cluster_name: dns-lab
+
+      - name: Deploy the lab
+        run: make deploy
+
+      - name: The lab must come up broken
+        run: make premise
+
+      - name: The check must fail before the fix
+        run: |
+          if make check; then
+            echo "::error::the check passed on the broken lab, so it does not test anything"
+            exit 1
+          fi
+
+      - name: Apply the documented fix
+        run: kubectl --context kind-dns-lab apply -f labs/01-shadowed-name/solution/fix.yaml
+
+      - name: The check must pass after the fix
+        run: |
+          for i in $(seq 1 30); do
+            if make check; then exit 0; fi
+            sleep 4
+          done
+          make check
+          exit 1
+
+      - name: Tests that need no cluster
+        run: make test
+
+  lab-02:
+    name: lab-02 (cluster)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LAB: "02"
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - uses: helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc # v1
+        with:
+          cluster_name: dns-upgrade-lab
+
+      - name: Deploy the lab
+        run: make deploy
+
+      - name: The lab must come up broken
+        run: make premise
+
+      - name: The check must fail before the fix
+        run: |
+          if make check; then
+            echo "::error::the check passed on the broken lab, so it does not test anything"
+            exit 1
+          fi
+
+      - name: Apply the documented fix
+        run: kubectl --context kind-dns-upgrade-lab apply -f labs/02-silent-resolver/solution/fix.yaml
+
+      - name: The fix must ask for the cluster resolver
+        run: |
+          policy="$(kubectl --context kind-dns-upgrade-lab -n lab-checkout get deploy checkout-api \
+            -o jsonpath='{.spec.template.spec.dnsPolicy}')"
+          echo "dnsPolicy after the fix: ${policy:-<unset>}"
+          if [ "$policy" != "ClusterFirst" ]; then
+            echo "::error::the documented fix left dnsPolicy as ${policy:-<unset>}, not ClusterFirst"
+            exit 1
+          fi
+
+      - name: What the lab looks like after the fix
+        if: always()
+        run: |
+          for i in 1 2 3 4 5 6; do
+            echo "--- t+$((i * 10))s"
+            kubectl --context kind-dns-upgrade-lab -n lab-checkout get pods -o wide || true
+            sleep 10
+          done
+          kubectl --context kind-dns-upgrade-lab -n lab-checkout describe pods -l app=checkout-api | tail -50 || true
+          kubectl --context kind-dns-upgrade-lab -n lab-checkout get rs,deploy || true
+          kubectl --context kind-dns-upgrade-lab -n lab-checkout get events --sort-by=.lastTimestamp | tail -25 || true
+          kubectl --context kind-dns-upgrade-lab -n lab-checkout exec deploy/checkout-api -- cat /etc/resolv.conf || true
+
+      - name: The rollout must finish
+        run: kubectl --context kind-dns-upgrade-lab -n lab-checkout rollout status deploy/checkout-api --timeout=120s
+
+      - name: The check must pass after the fix
+        run: |
+          for i in $(seq 1 10); do
+            if make check; then exit 0; fi
+            sleep 5
+          done
+          echo "::group::state at failure"
+          kubectl --context kind-dns-upgrade-lab -n lab-checkout get pods,rs -o wide || true
+          kubectl --context kind-dns-upgrade-lab -n lab-checkout get events --sort-by=.lastTimestamp | tail -20 || true
+          kubectl --context kind-dns-upgrade-lab -n lab-checkout exec deploy/checkout-api -- cat /etc/resolv.conf || true
+          echo "::endgroup::"
+          make check
+          exit 1
+
+      - name: Tests that need no cluster
+        run: make test
+
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [gates, lint, unit, lab-01, lab-02]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped on purpose
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          failed="$(echo "$RESULTS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key')"
+          if [ -n "$failed" ]; then
+            echo "::error::not green: $(echo "$failed" | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "all green"
