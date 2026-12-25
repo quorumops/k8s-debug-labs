@@ -17,7 +17,12 @@ fail=0
 pass() { printf '  PASS  %s\n' "$1"; }
 flunk() { printf '  FAIL  %s\n' "$1"; fail=1; }
 
-pod="$(k -n "$NS" get pod -l "app=$APP" -o json 2>/dev/null | jq -r '.items[0].metadata.name // empty')"
+# The newest pod that is not being deleted. During a rollout the old pod is
+# still around for a moment, and grading it would grade the state the lab is
+# leaving, not the state the fix produced.
+pod="$(k -n "$NS" get pod -l "app=$APP" -o json 2>/dev/null \
+  | jq -r '[.items[] | select(.metadata.deletionTimestamp == null)]
+           | sort_by(.metadata.creationTimestamp) | last | .metadata.name // empty')"
 [ -n "$pod" ] || { printf '  FAIL  no %s pod in namespace %s. Run: make up\n' "$APP" "$NS"; exit 1; }
 
 # The name the app is configured to use, read from the Deployment rather than
