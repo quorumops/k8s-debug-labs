@@ -52,13 +52,11 @@ class ManifestTest(unittest.TestCase):
         svc = self.obj[("Service", "cart-api")]["spec"]
         self.assertEqual(svc["selector"], {"app": "cart-api"})
 
-    def test_the_fault_is_a_pinned_resolver(self):
-        # The pod is told to use one nameserver, and it is not the cluster's.
-        self.assertEqual(self.app["dnsPolicy"], "None")
-        self.assertEqual(self.app["dnsConfig"]["nameservers"], ["10.96.0.53"])
-        # Everything else about the config looks like normal cluster DNS, which
-        # is what makes it hard to see.
-        self.assertIn("svc.cluster.local", self.app["dnsConfig"]["searches"])
+    def test_the_fault_is_the_node_resolver(self):
+        # Default means "inherit the node's resolver", so no cluster name
+        # resolves. Nothing else about the pod looks wrong.
+        self.assertEqual(self.app["dnsPolicy"], "Default")
+        self.assertNotIn("dnsConfig", self.app)
         self.assertEqual(self.env(self.app, "UPSTREAM_HOST"), "cart")
         self.assertNotIn(".", self.env(self.app, "UPSTREAM_HOST"))
 
@@ -75,8 +73,8 @@ class ManifestTest(unittest.TestCase):
         probe = self.app["containers"][0]["readinessProbe"]["httpGet"]
         self.assertEqual(probe["path"], "/readyz")
 
-    def test_the_fix_stops_pinning_and_keeps_the_name(self):
-        self.assertNotIn("dnsPolicy", self.fixpod)
+    def test_the_fix_asks_for_the_cluster_resolver(self):
+        self.assertEqual(self.fixpod["dnsPolicy"], "ClusterFirst")
         self.assertNotIn("dnsConfig", self.fixpod)
         self.assertEqual(self.env(self.fixpod, "UPSTREAM_HOST"), "cart")
 

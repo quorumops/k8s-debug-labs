@@ -20,17 +20,7 @@ spec:
         app: checkout-api
         lab: dns-02
     spec:
-      dnsPolicy: None
-      dnsConfig:
-        nameservers:
-          - 10.96.0.53
-        searches:
-          - lab-checkout.svc.cluster.local
-          - svc.cluster.local
-          - cluster.local
-        options:
-          - name: ndots
-            value: "5"
+      dnsPolicy: Default
       containers:
         - name: api
           image: python:3.12-slim

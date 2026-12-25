@@ -1,9 +1,8 @@
 # One working fix, as a patch you can apply:
 #   kubectl --context kind-dns-upgrade-lab apply -f labs/02-silent-resolver/solution/fix.yaml
 #
-# The app Deployment stops pinning its own resolver. With dnsPolicy and
-# dnsConfig gone, the pod gets the cluster's resolver back, the way every other
-# pod in the cluster gets it.
+# The app Deployment asks for the cluster's resolver again instead of
+# inheriting the node's.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -23,6 +22,7 @@ spec:
         app: checkout-api
         lab: dns-02
     spec:
+      dnsPolicy: ClusterFirst
       containers:
         - name: api
           image: python:3.12-slim

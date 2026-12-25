@@ -7,7 +7,7 @@ you when it is actually fixed. No step-by-step walkthrough, no copy-paste fix.
 | Lab | The failure | What it teaches |
 | --- | --- | --- |
 | [01 shadowed-name](labs/01-shadowed-name/BRIEF.md) | An app calls its backend as `ledger`. The name resolves, the connection is refused, and the backend is healthy when you call it by address. | A DNS answer that arrives is not an answer that is right. |
-| [02 silent-resolver](labs/02-silent-resolver/BRIEF.md) | After a node upgrade, an app resolves nothing at all: not its backend, not any name. | "DNS is broken" and "this pod never asked DNS" look identical from inside the app. |
+| [02 silent-resolver](labs/02-silent-resolver/BRIEF.md) | After a node upgrade, an app resolves nothing at all: not its backend, not any name in the cluster. | "DNS is broken" and "this pod never asked the cluster's DNS" look identical from inside the app. |
 
 ```
 make up            # lab 01: a kind cluster called dns-lab, deployed and broken
@@ -30,9 +30,9 @@ namespace.
 **Lab 02.** Nothing resolves, so the obvious conclusion is that cluster DNS is
 down. It is not: the pod never asks it. One pod fails while another pod in the
 same namespace resolves the same name at the same moment, and nothing in the
-app, the Service or the namespace shows why. The pod carries its own resolver
-configuration, and the only wrong thing in it is a single address. The trigger
-is a node upgrade, which nobody thinks of as a DNS change.
+app, the Service or the namespace shows why. One field in the pod spec decides
+which resolver the pod gets, and it is the field nobody reads. The trigger is a
+node upgrade, which nobody thinks of as a DNS change.
 
 ## What a good engineer does that a bad one does not
 

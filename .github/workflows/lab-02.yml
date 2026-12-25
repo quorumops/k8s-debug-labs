@@ -33,14 +33,13 @@ jobs:
       - name: Apply the documented fix
         run: kubectl --context kind-dns-upgrade-lab apply -f labs/02-silent-resolver/solution/fix.yaml
 
-      - name: The fix must have removed the pinned resolver
+      - name: The fix must ask for the cluster resolver
         run: |
-          kubectl --context kind-dns-upgrade-lab -n lab-checkout get deploy checkout-api \
-            -o jsonpath='dnsPolicy={.spec.template.spec.dnsPolicy}{"\n"}dnsConfig={.spec.template.spec.dnsConfig}{"\n"}'
           policy="$(kubectl --context kind-dns-upgrade-lab -n lab-checkout get deploy checkout-api \
             -o jsonpath='{.spec.template.spec.dnsPolicy}')"
-          if [ "$policy" = "None" ]; then
-            echo "::error::the documented fix left dnsPolicy: None in place"
+          echo "dnsPolicy after the fix: ${policy:-<unset>}"
+          if [ "$policy" != "ClusterFirst" ]; then
+            echo "::error::the documented fix left dnsPolicy as ${policy:-<unset>}, not ClusterFirst"
             exit 1
           fi
 

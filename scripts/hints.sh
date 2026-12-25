@@ -96,10 +96,11 @@ H
 
 Hint 3 of 4: the mechanism.
 
-A pod does not have to use the cluster's resolver. It can be given its own
-nameserver list, and then every lookup in that pod goes to whatever addresses
-are on that list and nowhere else. If nothing answers there, every name fails,
-including names that have nothing to do with the backend.
+A pod does not have to use the cluster's resolver. One field in the pod spec
+decides where its /etc/resolv.conf comes from: the cluster's DNS, or the node's
+own. A pod that inherits the node's resolver can reach the internet and cannot
+reach anything inside the cluster, because the node has never heard of
+svc.cluster.local.
 
 That is why "restart the cluster DNS" does nothing here. The pod never asks it.
 H
@@ -108,14 +109,13 @@ H
 
 Hint 4 of 4: almost the answer.
 
-The app Deployment sets dnsPolicy: None and brings its own dnsConfig, with one
-nameserver: 10.96.0.53. That is the DNS service address of the cluster this
-workload was moved from during the node upgrade, and nothing in this cluster
-answers it. The rest of the block is a correct copy of normal cluster settings,
-which is what makes it look fine.
+The app Deployment sets dnsPolicy: Default. That means "copy the node's
+resolver", so the pod asks the machine's DNS server, which answers "no such
+name" for everything in the cluster. It was set during the node upgrade, to rule
+out CoreDNS, and never removed.
 
-Remove the pin, or point it at this cluster's DNS service, then make the app
-pick up the change.
+Ask for the cluster's resolver instead (dnsPolicy: ClusterFirst, which is what
+every other pod gets by default), then make the app pick up the change.
 H
          ;;
       *) printf 'usage: %s [1-4]\n' "$0"; exit 2 ;;
