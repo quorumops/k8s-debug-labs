@@ -43,13 +43,21 @@ jobs:
             exit 1
           fi
 
-      - name: The rollout must finish
-        run: kubectl --context kind-dns-upgrade-lab -n lab-checkout rollout status deploy/checkout-api --timeout=150s
-
       - name: What the lab looks like after the fix
+        if: always()
         run: |
-          kubectl --context kind-dns-upgrade-lab -n lab-checkout get pods -o wide
+          for i in 1 2 3 4 5 6; do
+            echo "--- t+$((i * 10))s"
+            kubectl --context kind-dns-upgrade-lab -n lab-checkout get pods -o wide || true
+            sleep 10
+          done
+          kubectl --context kind-dns-upgrade-lab -n lab-checkout describe pods -l app=checkout-api | tail -50 || true
+          kubectl --context kind-dns-upgrade-lab -n lab-checkout get rs,deploy || true
+          kubectl --context kind-dns-upgrade-lab -n lab-checkout get events --sort-by=.lastTimestamp | tail -25 || true
           kubectl --context kind-dns-upgrade-lab -n lab-checkout exec deploy/checkout-api -- cat /etc/resolv.conf || true
+
+      - name: The rollout must finish
+        run: kubectl --context kind-dns-upgrade-lab -n lab-checkout rollout status deploy/checkout-api --timeout=120s
 
       - name: The check must pass after the fix
         run: |
