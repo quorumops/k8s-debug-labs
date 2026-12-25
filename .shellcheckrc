@@ -1,0 +1,17 @@
+# Read by shellcheck for every run in this repository.
+#
+# shell=bash        lib.sh is a sourced library with no shebang, and every
+#                   script that sources it is bash.
+# external-sources  follow the sources shellcheck can resolve.
+#
+# The gate runs shellcheck at --severity=warning, so warnings and errors block
+# and style or info notes do not.
+
+shell=bash
+external-sources=true
+
+# Disabled, each one a false positive in this layout:
+#   SC1091  the scripts source lib.sh through a path built at runtime
+#   SC2034  variables set in lib.sh are read by the scripts that source it
+#   SC2337  `cmd | grep -q` under `set -o pipefail`, in scripts left as they are
+disable=SC1091,SC2034,SC2337

@@ -1,0 +1,3 @@
+# The manifest tests import yaml. The scripts themselves need nothing from pip.
+# Pinned so dependency review has something real to compare on a pull request.
+pyyaml==6.0.5
