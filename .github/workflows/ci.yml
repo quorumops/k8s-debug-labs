@@ -41,6 +41,7 @@ jobs:
     uses: quorumops/.github/.github/workflows/unit-tests.yml@main
     with:
       command: make test
+      python-deps: -r requirements.txt
 
   lab-01:
     name: lab-01 (cluster)
