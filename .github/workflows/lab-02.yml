@@ -33,12 +33,28 @@ jobs:
       - name: Apply the documented fix
         run: kubectl --context kind-dns-upgrade-lab apply -f labs/02-silent-resolver/solution/fix.yaml
 
+      - name: The fix must have removed the pinned resolver
+        run: |
+          kubectl --context kind-dns-upgrade-lab -n lab-checkout get deploy checkout-api \
+            -o jsonpath='dnsPolicy={.spec.template.spec.dnsPolicy}{"\n"}dnsConfig={.spec.template.spec.dnsConfig}{"\n"}'
+          policy="$(kubectl --context kind-dns-upgrade-lab -n lab-checkout get deploy checkout-api \
+            -o jsonpath='{.spec.template.spec.dnsPolicy}')"
+          if [ "$policy" = "None" ]; then
+            echo "::error::the documented fix left dnsPolicy: None in place"
+            exit 1
+          fi
+
       - name: The check must pass after the fix
         run: |
           for i in $(seq 1 30); do
             if make check; then exit 0; fi
             sleep 4
           done
+          echo "::group::state at failure"
+          kubectl --context kind-dns-upgrade-lab -n lab-checkout get pods,rs -o wide || true
+          kubectl --context kind-dns-upgrade-lab -n lab-checkout get events --sort-by=.lastTimestamp | tail -20 || true
+          kubectl --context kind-dns-upgrade-lab -n lab-checkout exec deploy/checkout-api -- cat /etc/resolv.conf || true
+          echo "::endgroup::"
           make check
           exit 1
 
