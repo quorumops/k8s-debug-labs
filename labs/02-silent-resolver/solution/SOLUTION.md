@@ -5,7 +5,7 @@ you are done or truly stuck.
 
 ## The failure in one line
 
-The app asks for `cart` and the lookup fails, because the Deployment tells the
+The app asks for `cart-api` and the lookup fails, because the Deployment tells the
 pod to use the node's resolver instead of the cluster's, and the node's
 resolver has never heard of a cluster name.
 
@@ -18,7 +18,7 @@ Your addresses will differ from the ones below. The shape is what matters.
 ```
 $ kubectl -n lab-checkout logs deploy/checkout-api
 checkout-api on :8080, upstream cart:8080
-{"path":"/readyz","result":{"upstream":"error","upstream_host":"cart","stage":"resolve","error":"gaierror: [Errno -2] Name or service not known"}}
+{"path":"/readyz","result":{"upstream":"error","upstream_host":"cart-api","stage":"resolve","error":"gaierror: [Errno -2] Name or service not known"}}
 ```
 
 Three things matter in that line. `stage` is `resolve`, so the lookup failed
@@ -51,11 +51,11 @@ believing it. The backend pod is in the same namespace and resolves the same
 name:
 
 ```
-$ kubectl -n lab-checkout exec deploy/cart-api -- nslookup cart
+$ kubectl -n lab-checkout exec deploy/cart-api -- nslookup cart-api
 Server:    10.96.0.10
 Address:   10.96.0.10:53
 
-Name:      cart.lab-checkout.svc.cluster.local
+Name:      cart-api.lab-checkout.svc.cluster.local
 Address:   10.96.187.42
 ```
 
@@ -160,7 +160,7 @@ the same thing), save, then `kubectl rollout status deploy/checkout-api`.
 the check passes. You have now copied a cluster address into a workload
 manifest, so the next cluster rebuild breaks it the same way this one did.
 
-**Add `hostAliases` for `cart`.** The name resolves, the app works, the check
+**Add `hostAliases` for `cart-api`.** The name resolves, the app works, the check
 passes. It freezes one address into the pod, so a Service recreation breaks it,
 and it hides the real cause from the next person who reads the manifest.
 

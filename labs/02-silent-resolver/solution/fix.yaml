@@ -31,7 +31,7 @@ spec:
             - /app/server.py
           env:
             - name: UPSTREAM_HOST
-              value: cart
+              value: cart-api
             - name: UPSTREAM_PORT
               value: "8080"
             - name: PYTHONUNBUFFERED

@@ -57,7 +57,7 @@ class ManifestTest(unittest.TestCase):
         # resolves. Nothing else about the pod looks wrong.
         self.assertEqual(self.app["dnsPolicy"], "Default")
         self.assertNotIn("dnsConfig", self.app)
-        self.assertEqual(self.env(self.app, "UPSTREAM_HOST"), "cart")
+        self.assertEqual(self.env(self.app, "UPSTREAM_HOST"), "cart-api")
         self.assertNotIn(".", self.env(self.app, "UPSTREAM_HOST"))
 
     def test_the_lab_does_not_touch_the_cluster_resolver(self):
@@ -76,7 +76,7 @@ class ManifestTest(unittest.TestCase):
     def test_the_fix_asks_for_the_cluster_resolver(self):
         self.assertEqual(self.fixpod["dnsPolicy"], "ClusterFirst")
         self.assertNotIn("dnsConfig", self.fixpod)
-        self.assertEqual(self.env(self.fixpod, "UPSTREAM_HOST"), "cart")
+        self.assertEqual(self.env(self.fixpod, "UPSTREAM_HOST"), "cart-api")
 
 
 if __name__ == "__main__":

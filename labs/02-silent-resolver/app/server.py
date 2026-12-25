@@ -19,7 +19,7 @@ import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-UPSTREAM_HOST = os.environ.get("UPSTREAM_HOST", "cart")
+UPSTREAM_HOST = os.environ.get("UPSTREAM_HOST", "cart-api")
 UPSTREAM_PORT = int(os.environ.get("UPSTREAM_PORT", "8080"))
 UPSTREAM_TIMEOUT = float(os.environ.get("UPSTREAM_TIMEOUT", "2"))
 
